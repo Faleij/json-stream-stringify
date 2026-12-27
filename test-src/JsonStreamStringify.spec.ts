@@ -170,7 +170,11 @@ describe('JsonStreamStringify', function () {
       const { source, output } = await pending;
 
       output.destroy();
-      source.destroy(new Error('late'));
+      if (typeof source.destroy === 'function') {
+        source.destroy(new Error('late'));
+      } else {
+        source.emit('error', new Error('late'));
+      }
       await new Promise((resolve) => setImmediate(resolve));
 
       expect(errors).to.be.empty();
