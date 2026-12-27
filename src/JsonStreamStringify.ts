@@ -281,6 +281,9 @@ export class JsonStreamStringify extends Readable {
       async read(size: number) {
         try {
           const data = await readAsPromised(input, size);
+          if (that.readState === ReadState.Consumed) {
+            return;
+          }
           if (data === null) {
             that._push('"');
             that.item = parent;
@@ -289,6 +292,7 @@ export class JsonStreamStringify extends Readable {
           }
           if (data) that._push(escapeString(data.toString()));
         } catch (err) {
+          if (that.readState === ReadState.Consumed) return;
           that.emit('error', err);
           that.destroy();
         }
@@ -333,6 +337,7 @@ export class JsonStreamStringify extends Readable {
           that.setItem(data, item, i);
           i += 1;
         } catch (err) {
+          if (that.readState === ReadState.Consumed) return;
           that.emit('error', err);
           that.destroy();
         }
@@ -349,8 +354,13 @@ export class JsonStreamStringify extends Readable {
         if (read) return;
         try {
           read = true;
-          that.setItem(await input, parent, key);
+          const value = await input;
+          if (that.readState === ReadState.Consumed) {
+            return;
+          }
+          that.setItem(value, parent, key);
         } catch (err) {
+          if (that.readState === ReadState.Consumed) return;
           that.emit('error', err);
           that.destroy();
         }

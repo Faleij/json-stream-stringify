@@ -95,6 +95,88 @@ describe('JsonStreamStringify', function () {
     });
   }
 
+  for (const { name, value } of [
+    { name: 'a chunk', value: 'x' },
+    { name: 'end-of-stream', value: null },
+  ]) {
+    it(`does not emit an error when a pending string read returns ${name} after destruction`, async () => {
+      const errors: Error[] = [];
+      const pending = new Promise<{
+        source: Readable;
+        output: InstanceType<typeof JsonStreamStringify>;
+      }>((resolve) => {
+        const source = new Readable({
+          objectMode: false,
+          read() {
+            resolve({ source, output });
+          },
+        });
+        const output = new JsonStreamStringify(source);
+        output.on('error', (error) => errors.push(error));
+        output.resume();
+      });
+      const { source, output } = await pending;
+
+      try {
+        output.destroy();
+        source.push(value);
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(errors).to.be.empty();
+      } finally {
+        source.push(null);
+      }
+    });
+  }
+
+  it('does not emit an error when a pending promise resolves after destruction', async () => {
+    const errors: Error[] = [];
+    let resolveInput: (value: { id: number }) => void;
+    const input = new Promise<{ id: number }>((resolve) => {
+      resolveInput = resolve;
+    });
+    const output = new JsonStreamStringify(input);
+    output.on('error', (error) => errors.push(error));
+    output.resume();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    output.destroy();
+    resolveInput!({ id: 1 });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(errors).to.be.empty();
+  });
+
+  for (const { name, objectMode } of [
+    { name: 'object', objectMode: true },
+    { name: 'string', objectMode: false },
+  ]) {
+    it(`does not emit an error when a pending ${name} read errors after destruction`, async () => {
+      const errors: Error[] = [];
+      const pending = new Promise<{
+        source: Readable;
+        output: InstanceType<typeof JsonStreamStringify>;
+      }>((resolve) => {
+        const source = new Readable({
+          objectMode,
+          read() {
+            resolve({ source, output });
+          },
+        });
+        const output = new JsonStreamStringify(source);
+        output.on('error', (error) => errors.push(error));
+        output.resume();
+      });
+      const { source, output } = await pending;
+
+      output.destroy();
+      source.destroy(new Error('late'));
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(errors).to.be.empty();
+    });
+  }
+
   it('null should be null', createTest(null, 'null'));
 
   it('Infinity should be null', createTest(Infinity, 'null'));
